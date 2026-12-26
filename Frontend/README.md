@@ -1,50 +1,18 @@
-# React + TypeScript + Vite
+# ביחד בדרך
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Trip planning for two, with a shared itinerary, expenses, cash, insurance and reminders.
 
-Currently, two official plugins are available:
+## Local development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+1. Install dependencies from the workspace root with `pnpm install`.
+2. Set `TURSO_URL` and `TURSO_TOKEN` in `Backend/.env`. The server creates its table on startup.
+3. Run `pnpm --filter Backend start` from the workspace root.
+4. Run `pnpm --filter stock-max dev` in a second terminal and open the Vite URL.
 
-## Expanding the ESLint configuration
+Vite proxies `/api` requests to `http://localhost:5000`. A production deployment must route `/api` to the backend and use HTTPS.
 
-If you are developing a production application, we recommend updating the configuration to enable type aware lint rules:
+## Sharing and data
 
-- Configure the top-level `parserOptions` property like this:
+The initial screen is example data. Creating a trip saves it to Turso and puts a private sharing key in the URL. Anyone with that link can read and edit the trip, so share it only with trusted people. There are no individual accounts or automatic live updates. If two people edit an outdated version, the second save is rejected; refresh to load the latest version before trying again.
 
-```js
-export default tseslint.config({
-  languageOptions: {
-    // other options...
-    parserOptions: {
-      project: ['./tsconfig.node.json', './tsconfig.app.json'],
-      tsconfigRootDir: import.meta.dirname,
-    },
-  },
-})
-```
-
-- Replace `tseslint.configs.recommended` to `tseslint.configs.recommendedTypeChecked` or `tseslint.configs.strictTypeChecked`
-- Optionally add `...tseslint.configs.stylisticTypeChecked`
-- Install [eslint-plugin-react](https://github.com/jsx-eslint/eslint-plugin-react) and update the config:
-
-```js
-// eslint.config.js
-import react from 'eslint-plugin-react'
-
-export default tseslint.config({
-  // Set the react version
-  settings: { react: { version: '18.3' } },
-  plugins: {
-    // Add the react plugin
-    react,
-  },
-  rules: {
-    // other rules...
-    // Enable its recommended rules
-    ...react.configs.recommended.rules,
-    ...react.configs['jsx-runtime'].rules,
-  },
-})
-```
+All amounts use the trip's selected currency; changing it does not convert existing amounts. Cash is tracked separately and is not included in the expense total.
