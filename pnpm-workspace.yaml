@@ -1,0 +1,6 @@
+packages:
+  - 'Frontend'
+  - 'Backend'
+  - 'Shared'
+allowBuilds:
+  esbuild: true
