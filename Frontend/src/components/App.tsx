@@ -1,13 +1,14 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowDownLeft, ArrowLeft, CalendarDays, Check, CheckCircle2, ChevronLeft, Circle, ClipboardList, Copy, CreditCard, Heart, Hotel, Info, LayoutGrid, MapPin, Menu, MoreHorizontal, Pencil, Plane, Plus, ShieldCheck, Ship, Sparkles, Sun, Ticket, Trash2, Wallet, X, Car } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeft, CalendarDays, Check, CheckCircle2, ChevronLeft, Circle, ClipboardList, Copy, CreditCard, Heart, Hotel, Info, LayoutGrid, Luggage, MapPin, Menu, MoreHorizontal, Pencil, Plane, Plus, ShieldCheck, Ship, Sparkles, Sun, Ticket, Trash2, Wallet, X, Car } from 'lucide-react';
+import { PackingView, type PackingBag } from './PackingView';
 import './App.css';
 
 type EventType = 'flight' | 'ferry' | 'ride' | 'activity' | 'stay' | 'other';
 type TripEvent = { id: string; date: string; endDate?: string; time: string; type: EventType; title: string; location: string; cost: number; notes: string };
 type Reminder = { id: string; text: string; done: boolean };
 type Expense = { id: string; title: string; cost: number };
-type Trip = { name: string; destination: string; start: string; end: string; currency: string; events: TripEvent[]; reminders: Reminder[]; expenses: Expense[]; insurance: { provider: string; policy: string; cost: number; notes: string }; cash: { taken: number; current: number } };
-type View = 'overview' | 'calendar' | 'budget' | 'essentials';
+type Trip = { name: string; destination: string; start: string; end: string; currency: string; events: TripEvent[]; reminders: Reminder[]; expenses: Expense[]; packing?: PackingBag[]; insurance: { provider: string; policy: string; cost: number; notes: string }; cash: { taken: number; current: number } };
+type View = 'overview' | 'calendar' | 'budget' | 'essentials' | 'packing';
 type Modal = 'trip' | 'event' | 'insurance' | 'cash' | 'expense' | 'reminder' | null;
 
 const eventTypes = {
@@ -41,7 +42,7 @@ const demoTrip: Trip = {
   reminders: [{ id: '1', text: 'לבדוק שהדרכונים בתוקף', done: true }, { id: '2', text: 'להוריד מפות לטלפון', done: false }, { id: '3', text: 'לארוז קרם הגנה', done: false }],
   expenses: [{ id: '1', title: 'ארוחות ופינוקים', cost: 250 }], insurance: { provider: 'ביטוח נסיעות', policy: '', cost: 95, notes: '' }, cash: { taken: 500, current: 320 },
 };
-const emptyTrip = (): Trip => ({ name: 'הטיול שלנו', destination: '', start: demoStart, end: addDays(demoStart, 7), currency: 'EUR', events: [], reminders: [], expenses: [], insurance: { provider: '', policy: '', cost: 0, notes: '' }, cash: { taken: 0, current: 0 } });
+const emptyTrip = (): Trip => ({ name: 'הטיול שלנו', destination: '', start: demoStart, end: addDays(demoStart, 7), currency: 'EUR', events: [], reminders: [], expenses: [], packing: [], insurance: { provider: '', policy: '', cost: 0, notes: '' }, cash: { taken: 0, current: 0 } });
 const money = (value: number, currency: string) => new Intl.NumberFormat('he-IL', { style: 'currency', currency, maximumFractionDigits: 2 }).format(value || 0);
 const inputValue = (form: FormData, key: string) => String(form.get(key) || '').trim();
 const numberValue = (form: FormData, key: string) => Math.max(0, Number(form.get(key)) || 0);
@@ -66,7 +67,7 @@ function TripCountdown({ start, end }: { start: string; end: string }) {
     { label: 'שעות', value: Math.floor(remaining / 3600) % 24 },
     { label: 'דקות', value: Math.floor(remaining / 60) % 60 },
     { label: 'שניות', value: remaining % 60 },
-  ];
+  ].reverse();
 
   return <section className="trip-countdown" aria-label="ספירה לאחור לטיול">
     <div className="countdown-intro"><span className="countdown-symbol"><Sparkles size={18} /></span><div><span className="countdown-kicker">THE COUNTDOWN IS ON</span><h2>{remaining > 0 ? 'נותר עוד עד שיוצאים' : hasEnded ? 'איזה טיול היה לנו' : 'הטיול שלנו כבר כאן'}</h2></div></div>
@@ -142,7 +143,7 @@ export const App = () => {
       await save({ ...trip, reminders: [...trip.reminders, { id: id(), text: inputValue(form, 'text'), done: false }] });
     }
   };
-  const navItems: { key: View; label: string; icon: typeof LayoutGrid }[] = [{ key: 'overview', label: 'מבט כללי', icon: LayoutGrid }, { key: 'calendar', label: 'המסלול שלנו', icon: CalendarDays }, { key: 'budget', label: 'תקציב והוצאות', icon: Wallet }, { key: 'essentials', label: 'דברים חשובים', icon: ClipboardList }];
+  const navItems: { key: View; label: string; icon: typeof LayoutGrid }[] = [{ key: 'overview', label: 'מבט כללי', icon: LayoutGrid }, { key: 'calendar', label: 'המסלול שלנו', icon: CalendarDays }, { key: 'budget', label: 'תקציב והוצאות', icon: Wallet }, { key: 'essentials', label: 'דברים חשובים', icon: ClipboardList }, { key: 'packing', label: 'רשימת ציוד', icon: Luggage }];
 
   if (loading) return <div className="loading-screen"><span className="brand-mark"><Sun size={21} /></span> אורזים את הטיול שלכם...</div>;
   if (tripId && error && trip === demoTrip) return <div className="loading-screen"><p>{error}</p><a href={location.pathname}>לתצוגת הדוגמה</a></div>;
@@ -158,6 +159,7 @@ export const App = () => {
       <header className="topbar"><button className="mobile-menu icon-button" onClick={() => setMenuOpen(!menuOpen)} aria-label="תפריט"><Menu size={21} /></button><div className="breadcrumb"><span>המרחב שלנו</span><ChevronLeft size={14} /><b>{navItems.find(item => item.key === view)?.label}</b></div><div className="top-actions">{!tripId && <span className="demo-badge">תצוגה לדוגמה</span>}{tripId ? <button className="share-button" onClick={share}>{copied ? <Check size={16} /> : <Copy size={16} />}{copied ? 'הקישור הועתק' : 'שיתוף הטיול'}</button> : <button className="share-button" onClick={() => setModal('trip')}><Plus size={16} /> יצירת הטיול שלנו</button>}<span className="top-avatar"><Heart size={16} fill="currentColor" /></span></div></header>
       <main className="content">
         {error && <div className="error-banner" role="alert"><Info size={17} />{error}<button onClick={() => setError('')} aria-label="סגירה"><X size={16} /></button></div>}
+        {view === 'packing' && <PackingView bags={trip.packing || []} saving={saving} isDemo={!tripId} onChange={packing => save({ ...trip, packing })} onCreateTrip={() => requireTrip('trip')} />}
         {view === 'overview' && <>
           <div className="welcome-row"><div><div className="overline"><span></span> המקום הקטן שלנו לחלום בגדול</div><h1>איזה כיף, נוסעים ביחד <span className="heading-sun">✳</span></h1><p>כל התוכניות, הרגעים והזיכרונות שבדרך, במקום אחד.</p></div><button className="outline-button desktop-only" onClick={() => requireTrip('trip')}><Pencil size={15} /> עריכת פרטי הטיול</button></div>
           <section className="hero"><div className="hero-content"><span className="hero-tag"><Sparkles size={13} /> THE ADVENTURE BEGINS</span><h2>{trip.name}</h2><p><MapPin size={16} /> {trip.destination || 'היעד הבא שלכם'} <span className="hero-divider">|</span> <CalendarDays size={16} /> {formatDate(trip.start, { day: 'numeric', month: 'short' })} - {formatDate(trip.end, { day: 'numeric', month: 'short', year: 'numeric' })}</p><button onClick={() => navigate('calendar')}>בואו נראה את המסלול <ArrowLeft size={16} /></button></div><div className="hero-caption">A LITTLE ESCAPE, A LOT OF LOVE <Heart size={13} /></div></section>
