@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowDownLeft, ArrowLeft, CalendarDays, Check, CheckCircle2, ChevronLeft, Circle, ClipboardList, Copy, CreditCard, Heart, Hotel, Info, LayoutGrid, Luggage, MapPin, Menu, MoreHorizontal, Pencil, Plane, Plus, ShieldCheck, Ship, ShipWheel, Sparkles, Sun, Ticket, Trash2, Wallet, X, Car } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeft, CalendarDays, Check, CheckCircle2, ChevronLeft, Circle, ClipboardList, Copy, CreditCard, Heart, Hotel, Info, LayoutGrid, Luggage, MapPin, Menu, MoreHorizontal, Pencil, Plane, Plus, ShieldCheck, Ship, Sparkles, Sun, Ticket, Trash2, Wallet, X, Car } from 'lucide-react';
 import { PackingView, type PackingBag } from './PackingView';
 import './App.css';
 
@@ -14,7 +14,7 @@ type Modal = 'trip' | 'event' | 'insurance' | 'cash' | 'expense' | 'reminder' | 
 const eventTypes = {
   flight: { label: 'טיסה', icon: Plane, color: 'blue' },
   ferry: { label: 'מעבורת', icon: Ship, color: 'aqua' },
-  cruise: { label: 'קרוז', icon: ShipWheel, color: 'blue' },
+  cruise: { label: 'קרוז', icon: Ship, color: 'blue' },
   ride: { label: 'נסיעה', icon: Car, color: 'sand' },
   activity: { label: 'אטרקציה', icon: Ticket, color: 'coral' },
   stay: { label: 'לינה', icon: Hotel, color: 'purple' },
