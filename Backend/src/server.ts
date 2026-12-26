@@ -21,6 +21,10 @@ const ready = db.execute(`CREATE TABLE IF NOT EXISTS trips (
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 )`);
 
+app.get('/api/health', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json({ ok: true });
+});
+
 app.post('/api/trips', async (req, res) => {
   try {
     await ready;
