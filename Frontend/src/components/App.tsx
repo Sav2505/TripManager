@@ -121,7 +121,12 @@ export const App = () => {
   const requireTrip = (nextModal: Modal) => { setError(''); if (!tripId) { setModal('trip'); return; } setModal(nextModal); };
   const openEvent = (event?: TripEvent) => { setEditingEvent(event || null); setEventType(event?.type || 'activity'); setEventStartDate(event?.date || selectedDate); requireTrip('event'); };
   const dates = dateRange(trip.start, trip.end);
-  const selectedEvents = trip.events.filter(event => occursOnDate(event, selectedDate)).sort((a, b) => a.time.localeCompare(b.time));
+  const selectedEvents = trip.events.filter(event => occursOnDate(event, selectedDate)).sort((a, b) => {
+    const aUntimedStay = a.type === 'stay' && (!a.time || a.date !== selectedDate);
+    const bUntimedStay = b.type === 'stay' && (!b.time || b.date !== selectedDate);
+    if (aUntimedStay !== bUntimedStay) return aUntimedStay ? 1 : -1;
+    return a.time.localeCompare(b.time);
+  });
   const total = trip.events.reduce((sum, event) => sum + event.cost, 0) + trip.expenses.reduce((sum, expense) => sum + expense.cost, 0) + trip.insurance.cost;
   const completed = trip.reminders.filter(reminder => reminder.done).length;
   const navigate = (next: View) => { setView(next); setMenuOpen(false); };
