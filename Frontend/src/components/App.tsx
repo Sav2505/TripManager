@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowDownLeft, ArrowLeft, CalendarDays, Check, CheckCircle2, ChevronLeft, Circle, ClipboardList, Copy, CreditCard, Heart, Hotel, Info, LayoutGrid, Luggage, MapPin, Menu, MoreHorizontal, Pencil, Plane, Plus, ShieldCheck, Ship, Sparkles, Sun, Ticket, Trash2, Wallet, X, Car } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeft, CalendarDays, Check, CheckCircle2, ChevronLeft, Circle, ClipboardList, Copy, CreditCard, Heart, Hotel, Info, LayoutGrid, Luggage, MapPin, Menu, MoreHorizontal, Pencil, Plane, Plus, ShieldCheck, Ship, ShipWheel, Sparkles, Sun, Ticket, Trash2, Wallet, X, Car } from 'lucide-react';
 import { PackingView, type PackingBag } from './PackingView';
 import './App.css';
 
-type EventType = 'flight' | 'ferry' | 'ride' | 'activity' | 'stay' | 'other';
+type EventType = 'flight' | 'ferry' | 'cruise' | 'ride' | 'activity' | 'stay' | 'other';
 type TripEvent = { id: string; date: string; endDate?: string; time: string; type: EventType; title: string; location: string; cost: number; notes: string };
 type Reminder = { id: string; text: string; done: boolean };
 type Expense = { id: string; title: string; cost: number };
@@ -14,6 +14,7 @@ type Modal = 'trip' | 'event' | 'insurance' | 'cash' | 'expense' | 'reminder' | 
 const eventTypes = {
   flight: { label: 'טיסה', icon: Plane, color: 'blue' },
   ferry: { label: 'מעבורת', icon: Ship, color: 'aqua' },
+  cruise: { label: 'קרוז', icon: ShipWheel, color: 'blue' },
   ride: { label: 'נסיעה', icon: Car, color: 'sand' },
   activity: { label: 'אטרקציה', icon: Ticket, color: 'coral' },
   stay: { label: 'לינה', icon: Hotel, color: 'purple' },
@@ -83,11 +84,19 @@ export const App = () => {
   const [saving, setSaving] = useState(false);
   const [view, setView] = useState<View>('overview');
   const [selectedDate, setSelectedDate] = useState(demoStart);
+  const [eventStartDate, setEventStartDate] = useState(selectedDate);
   const [modal, setModal] = useState<Modal>(null);
   const [editingEvent, setEditingEvent] = useState<TripEvent | null>(null);
   const [eventType, setEventType] = useState<EventType>('activity');
   const [copied, setCopied] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!modal) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = previousOverflow; };
+  }, [modal]);
 
   useEffect(() => {
     if (!tripId) return;
@@ -110,7 +119,7 @@ export const App = () => {
     } catch { setError('השמירה לא הצליחה. בדקו את החיבור ונסו שוב.'); return false; } finally { setSaving(false); }
   };
   const requireTrip = (nextModal: Modal) => { setError(''); if (!tripId) { setModal('trip'); return; } setModal(nextModal); };
-  const openEvent = (event?: TripEvent) => { setEditingEvent(event || null); setEventType(event?.type || 'activity'); requireTrip('event'); };
+  const openEvent = (event?: TripEvent) => { setEditingEvent(event || null); setEventType(event?.type || 'activity'); setEventStartDate(event?.date || selectedDate); requireTrip('event'); };
   const dates = dateRange(trip.start, trip.end);
   const selectedEvents = trip.events.filter(event => occursOnDate(event, selectedDate)).sort((a, b) => a.time.localeCompare(b.time));
   const total = trip.events.reduce((sum, event) => sum + event.cost, 0) + trip.expenses.reduce((sum, expense) => sum + expense.cost, 0) + trip.insurance.cost;
@@ -129,8 +138,8 @@ export const App = () => {
       const next = { ...base, name: inputValue(form, 'name'), destination: inputValue(form, 'destination'), start, end, currency: inputValue(form, 'currency') };
       if (await save(next)) setSelectedDate(start);
     } else if (modal === 'event') {
-      const start = inputValue(form, 'date'); const endDate = inputValue(form, 'endDate') || start;
-      if (endDate < start || start < trip.start || endDate > trip.end) { setError('בחרו טווח תאריכים תקין בתוך תאריכי הטיול.'); return; }
+      const start = inputValue(form, 'date'); const endDateInput = inputValue(form, 'endDate'); const endDate = endDateInput || start;
+      if (start < trip.start || start > trip.end || (endDateInput && endDate <= start) || endDate > trip.end) { setError('תאריך הסיום צריך להיות אחרי תאריך ההתחלה ובתוך תאריכי הטיול.'); return; }
       const item: TripEvent = { id: editingEvent?.id || id(), date: start, endDate, time: inputValue(form, 'time'), type: inputValue(form, 'type') as EventType, title: inputValue(form, 'title'), location: inputValue(form, 'location'), cost: numberValue(form, 'cost'), notes: inputValue(form, 'notes') };
       if (await save({ ...trip, events: [...trip.events.filter(existing => existing.id !== item.id), item] })) { setSelectedDate(item.date); setView('calendar'); }
     } else if (modal === 'insurance') {
@@ -182,8 +191,8 @@ export const App = () => {
         <label>מה התוכנית?<input name="title" required maxLength={100} defaultValue={editingEvent?.title} placeholder="למשל, טיסה לאתונה" /></label>
         <label>סוג התוכנית<select name="type" value={eventType} onChange={event => setEventType(event.target.value as EventType)}>{Object.entries(eventTypes).map(([key, value]) => <option value={key} key={key}>{value.label}</option>)}</select></label>
         <div className="form-grid event-form-grid">
-          <label>תאריך התחלה<input name="date" type="date" required min={trip.start} max={trip.end} defaultValue={editingEvent?.date || selectedDate} /></label>
-          <label>תאריך סיום (לא חובה)<input name="endDate" type="date" min={trip.start} max={trip.end} defaultValue={editingEvent?.endDate || ''} /></label>
+          <label>תאריך התחלה<input name="date" type="date" required min={trip.start} max={trip.end} value={eventStartDate} onChange={event => setEventStartDate(event.target.value)} /></label>
+          <label>תאריך סיום (לא חובה)<input name="endDate" type="date" min={addDays(eventStartDate, 1)} max={trip.end} defaultValue={editingEvent?.endDate && editingEvent.endDate > editingEvent.date ? editingEvent.endDate : ''} /></label>
         </div>
         <div className="form-grid event-form-grid">
           <label>{eventType === 'stay' ? 'שעת צ׳ק אין' : 'שעה'}<input name="time" type="time" defaultValue={editingEvent?.time} /></label>
