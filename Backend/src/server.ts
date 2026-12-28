@@ -41,6 +41,21 @@ app.post('/api/trips', async (req, res) => {
   }
 });
 
+app.get('/api/trips', async (_req, res) => {
+  try {
+    await ready;
+    const result = await db.execute('SELECT id, data FROM trips ORDER BY updated_at DESC');
+    const trips = result.rows.map(row => {
+      const data = JSON.parse(row.data as string) as { name?: string; destination?: string; start?: string; end?: string };
+      return { id: row.id, name: data.name || 'הטיול שלנו', destination: data.destination || '', start: data.start || '', end: data.end || '' };
+    });
+    res.set('Cache-Control', 'no-store').json(trips);
+  } catch (error) {
+    console.error('Failed to list trips:', error);
+    res.status(500).json({ error: 'Could not list trips' });
+  }
+});
+
 app.get('/api/trips/:id', async (req, res) => {
   try {
     await ready;

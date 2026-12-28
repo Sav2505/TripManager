@@ -9,7 +9,21 @@ type Reminder = { id: string; text: string; done: boolean };
 type Expense = { id: string; title: string; cost: number };
 type Trip = { name: string; destination: string; start: string; end: string; currency: string; events: TripEvent[]; reminders: Reminder[]; expenses: Expense[]; packing?: PackingBag[]; insurance: { provider: string; policy: string; cost: number; notes: string }; cash: { taken: number; current: number } };
 type View = 'overview' | 'calendar' | 'budget' | 'essentials' | 'packing';
-type Modal = 'trip' | 'event' | 'insurance' | 'cash' | 'expense' | 'reminder' | 'day' | null;
+type SavedTrip = { id: string; name: string; destination: string; start: string; end: string };
+type Modal = 'trip' | 'trips' | 'event' | 'insurance' | 'cash' | 'expense' | 'reminder' | 'day' | null;
+
+const savedTripsKey = 'trip-manager-saved-trips';
+const readSavedTrips = (): SavedTrip[] => {
+  try { return JSON.parse(localStorage.getItem(savedTripsKey) || '[]') as SavedTrip[]; }
+  catch { return []; }
+};
+const rememberTrip = (tripId: string, trip: Trip): SavedTrip[] => {
+  const savedTrips = readSavedTrips();
+  const next = [{ id: tripId, name: trip.name, destination: trip.destination, start: trip.start, end: trip.end }, ...savedTrips.filter(item => item.id !== tripId)];
+  try { localStorage.setItem(savedTripsKey, JSON.stringify(next)); }
+  catch { return savedTrips; }
+  return next;
+};
 
 const eventTypes = {
   flight: { label: 'טיסה', icon: Plane, color: 'blue' },
@@ -79,6 +93,9 @@ function TripCountdown({ start, end }: { start: string; end: string }) {
 export const App = () => {
   const [trip, setTrip] = useState<Trip>(demoTrip);
   const [tripId, setTripId] = useState(() => new URLSearchParams(location.hash.slice(1)).get('trip') || '');
+  const [savedTrips, setSavedTrips] = useState<SavedTrip[]>(readSavedTrips);
+  const [tripListLoading, setTripListLoading] = useState(false);
+  const [tripListError, setTripListError] = useState('');
   const [loading, setLoading] = useState(!!tripId);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -104,9 +121,25 @@ export const App = () => {
     fetch(`/api/trips/${tripId}`).then(async response => {
       if (!response.ok) throw new Error('load');
       return response.json() as Promise<Trip>;
-    }).then(data => { if (active) { setTrip(data); setSelectedDate(data.start); } }).catch(() => { if (active) setError('לא הצלחנו לטעון את הטיול. בדקו את הקישור או נסו שוב מאוחר יותר.'); }).finally(() => { if (active) setLoading(false); });
+    }).then(data => { if (active) { setTrip(data); setSelectedDate(data.start); setSavedTrips(rememberTrip(tripId, data)); } }).catch(() => { if (active) setError('לא הצלחנו לטעון את הטיול. בדקו את הקישור או נסו שוב מאוחר יותר.'); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [tripId]);
+
+  useEffect(() => {
+    if (modal !== 'trips') return;
+    let active = true;
+    setTripListLoading(true);
+    setTripListError('');
+    fetch('/api/trips').then(async response => {
+      if (!response.ok) throw new Error('list');
+      return response.json() as Promise<SavedTrip[]>;
+    }).then(data => {
+      if (!active) return;
+      setSavedTrips(data);
+      try { localStorage.setItem(savedTripsKey, JSON.stringify(data)); } catch { /* The server list remains usable without local storage. */ }
+    }).catch(() => { if (active) setTripListError('לא הצלחנו לטעון את רשימת הטיולים. נסו שוב מאוחר יותר.'); }).finally(() => { if (active) setTripListLoading(false); });
+    return () => { active = false; };
+  }, [modal]);
 
   const save = async (next: Trip) => {
     setSaving(true); setError('');
@@ -114,7 +147,9 @@ export const App = () => {
       const response = await fetch(tripId ? `/api/trips/${tripId}` : '/api/trips', { method: tripId ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(tripId ? { data: next, previous: trip } : next) });
       if (response.status === 409) { setError('הטיול עודכן במקום אחר. רעננו את העמוד לפני שמירה נוספת; השינויים בטופס לא נשמרו.'); return false; }
       if (!response.ok) throw new Error('save');
-      if (!tripId) { const result = await response.json() as { id: string }; history.replaceState(null, '', `#trip=${result.id}`); setTripId(result.id); }
+      const savedTripId = tripId || (await response.json() as { id: string }).id;
+      if (!tripId) { history.replaceState(null, '', `#trip=${savedTripId}`); setTripId(savedTripId); }
+      setSavedTrips(rememberTrip(savedTripId, next));
       setTrip(next); setModal(null); return true;
     } catch { setError('השמירה לא הצליחה. בדקו את החיבור ונסו שוב.'); return false; } finally { setSaving(false); }
   };
@@ -170,7 +205,7 @@ export const App = () => {
       <div className="sidebar-bottom"><div className="side-postcard"><span className="postcard-sun"><Sun size={23} /></span><strong>איזה כיף שיש<br />למה לחכות.</strong><span>כל הרגעים היפים שלכם,<br />במקום אחד.</span><span className="postcard-line">MADE FOR MEMORIES <Heart size={12} /></span></div><div className="sidebar-footer"><span className="avatar-stack"><i>א</i><i>ב</i></span><span><b>הטיול של שנינו</b><small>ההרפתקה מחכה לכם</small></span><MoreHorizontal size={19} /></div></div>
     </aside>
     <div className="main-area">
-      <header className="topbar"><button className="mobile-menu icon-button" onClick={() => setMenuOpen(!menuOpen)} aria-label="תפריט"><Menu size={21} /></button><div className="breadcrumb"><span>המרחב שלנו</span><ChevronLeft size={14} /><b>{navItems.find(item => item.key === view)?.label}</b></div><div className="top-actions">{!tripId && <span className="demo-badge">תצוגה לדוגמה</span>}{tripId ? <button className="share-button" onClick={share}>{copied ? <Check size={16} /> : <Copy size={16} />}{copied ? 'הקישור הועתק' : 'שיתוף הטיול'}</button> : <button className="share-button" onClick={() => setModal('trip')}><Plus size={16} /> יצירת הטיול שלנו</button>}<span className="top-avatar"><Heart size={16} fill="currentColor" /></span></div></header>
+      <header className="topbar"><button className="mobile-menu icon-button" onClick={() => setMenuOpen(!menuOpen)} aria-label="תפריט"><Menu size={21} /></button><div className="breadcrumb"><span>המרחב שלנו</span><ChevronLeft size={14} /><b>{navItems.find(item => item.key === view)?.label}</b></div><div className="top-actions"><button className="icon-button" onClick={() => setModal('trips')} aria-label="הטיולים שלי" title="הטיולים שלי"><Luggage size={18} /></button>{!tripId && <span className="demo-badge">תצוגה לדוגמה</span>}{tripId ? <button className="share-button" onClick={share}>{copied ? <Check size={16} /> : <Copy size={16} />}{copied ? 'הקישור הועתק' : 'שיתוף הטיול'}</button> : <button className="share-button" onClick={() => setModal('trip')}><Plus size={16} /> יצירת הטיול שלנו</button>}<span className="top-avatar"><Heart size={16} fill="currentColor" /></span></div></header>
       <main className="content">
         {error && <div className="error-banner" role="alert"><Info size={17} />{error}<button onClick={() => setError('')} aria-label="סגירה"><X size={16} /></button></div>}
         {view === 'packing' && <PackingView bags={trip.packing || []} saving={saving} isDemo={!tripId} onChange={packing => save({ ...trip, packing })} onCreateTrip={() => requireTrip('trip')} />}
@@ -191,7 +226,8 @@ export const App = () => {
     </div>
     <nav className="mobile-nav">{navItems.map(({ key, label, icon: Icon }) => <button key={key} className={view === key ? 'active' : ''} onClick={() => navigate(key)}><Icon size={20} /><span>{label}</span></button>)}</nav>
     {modal === 'day' && <ModalShell title={`יום ${dates.indexOf(selectedDate) + 1}`} subtitle={formatDate(selectedDate, { weekday: 'long', day: 'numeric', month: 'long' })} close={() => { setModal(null); setError(''); }}><div className="modal-form">{selectedEvents.length ? <div className="event-list">{selectedEvents.map(item => { const type = eventTypes[item.type]; const Icon = type.icon; return <div className="event-row" key={item.id}><span className={`summary-icon ${type.color}`}><Icon size={18} /></span><div className="event-main"><h3>{item.title}</h3><p className="event-meta">{type.label} · {item.time || 'ללא שעה'}</p>{item.location && <p className="event-meta">{item.location}</p>}{item.notes && <p className="event-notes">{item.notes}</p>}</div>{item.cost > 0 && <b className="event-cost" dir="auto">{money(item.cost, trip.currency)}</b>}</div>; })}</div> : <p className="empty-line">עדיין אין תוכניות ליום הזה.</p>}</div></ModalShell>}
-    {modal && modal !== 'day' && <ModalShell title={{ trip: tripId ? 'פרטי הטיול' : 'מתחילים לתכנן', event: editingEvent ? 'עריכת תוכנית' : 'מוסיפים תוכנית', insurance: 'ביטוח נסיעות', cash: 'מזומן לדרך', expense: 'הוצאה נוספת', reminder: 'משהו לזכור' }[modal]} subtitle={modal === 'trip' && !tripId ? 'מכאן מתחילה ההרפתקה שלכם. תצוגת הדוגמה לא תישמר.' : undefined} close={() => { setModal(null); setError(''); }}><form onSubmit={submit} className="modal-form">
+    {modal === 'trips' && <ModalShell title="הטיולים שלי" subtitle="כל הטיולים ששמורים בשרת" close={() => setModal(null)}><div className="modal-form">{tripListLoading && <p className="empty-line">טוענים את הטיולים...</p>}{tripListError && <p className="form-error" role="alert">{tripListError}</p>}{savedTrips.length ? <div className="event-list">{savedTrips.map(savedTrip => <button type="button" className="event-row" key={savedTrip.id} onClick={() => { setLoading(true); setError(''); setModal(null); history.replaceState(null, '', `#trip=${savedTrip.id}`); setTripId(savedTrip.id); }}><span className="summary-icon blue"><Luggage size={18} /></span><span className="event-main"><strong>{savedTrip.name}</strong><span className="event-meta">{savedTrip.destination} · {formatDate(savedTrip.start, { day: 'numeric', month: 'short' })} - {formatDate(savedTrip.end, { day: 'numeric', month: 'short', year: 'numeric' })}</span></span><ChevronLeft size={17} /></button>)}</div> : !tripListLoading && !tripListError && <p className="empty-line">עדיין לא נוצרו טיולים.</p>}<div className="form-actions"><button type="button" className="outline-button" onClick={() => setModal(null)}>סגירה</button><button type="button" className="primary-button" onClick={() => setModal('trip')}><Plus size={16} /> יצירת טיול</button></div></div></ModalShell>}
+    {modal && modal !== 'day' && modal !== 'trips' && <ModalShell title={{ trip: tripId ? 'פרטי הטיול' : 'מתחילים לתכנן', event: editingEvent ? 'עריכת תוכנית' : 'מוסיפים תוכנית', insurance: 'ביטוח נסיעות', cash: 'מזומן לדרך', expense: 'הוצאה נוספת', reminder: 'משהו לזכור' }[modal]} subtitle={modal === 'trip' && !tripId ? 'מכאן מתחילה ההרפתקה שלכם. תצוגת הדוגמה לא תישמר.' : undefined} close={() => { setModal(null); setError(''); }}><form onSubmit={submit} className="modal-form">
       {modal === 'trip' && <><label>שם הטיול<input name="name" required maxLength={80} defaultValue={tripId ? trip.name : 'הטיול שלנו'} /></label><label>לאן נוסעים?<input name="destination" required maxLength={100} defaultValue={tripId ? trip.destination : ''} placeholder="למשל, יוון והאיים" /></label><div className="form-grid"><label>יוצאים לדרך<input name="start" type="date" required defaultValue={trip.start} /></label><label>חוזרים הביתה<input name="end" type="date" required defaultValue={trip.end} /></label></div><label>מטבע למעקב הוצאות<select name="currency" defaultValue={trip.currency}><option value="EUR">אירו (EUR)</option><option value="USD">דולר (USD)</option><option value="ILS">שקל (ILS)</option><option value="GBP">ליש״ט (GBP)</option><option value="THB">באט תאילנדי (THB)</option></select></label>{tripId && <p className="form-hint">שינוי המטבע אינו ממיר סכומים קיימים. כדי לצמצם תאריכים, יש להעביר תחילה תוכניות שמחוץ לטווח.</p>}</>}
       {modal === 'event' && <>
         <label>מה התוכנית?<input name="title" required maxLength={100} defaultValue={editingEvent?.title} placeholder="למשל, טיסה לאתונה" /></label>
